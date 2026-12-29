@@ -96,3 +96,7 @@ if __name__ == "__main__":
     temp = OUT/"pose.tmp"
     extract(args.source, full, temp)
     temp.replace(OUT/"pose.bin")
+    from recover import repair
+    repair(args.source, full, OUT/"pose.bin")
+    from features import export
+    export(OUT/"pose.bin")
