@@ -4,7 +4,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CourseTest {
-    @Test fun singleAndRepeatedClipsUseLocalTime() {
+    @Test
+    fun singleAndRepeatedClipsUseLocalTime() {
         val second = Courses.single(2)
         assertEquals(135000L, second.sourceMs(0))
         assertEquals(35000L, second.duration)

@@ -4,7 +4,7 @@ import struct
 import numpy as np
 
 
-def export(path: Path):
+def export(path: Path, destination: Path | None = None):
     with path.open("rb") as stream:
         magic,w,h,fps,count=struct.unpack("<4s4I", stream.read(20))
         assert magic==b"BDJ1"
@@ -41,11 +41,11 @@ def export(path: Path):
         np.degrees(np.arctan2(line[:,1],np.abs(line[:,0]))),(nose-offset)/sw,
         length(xy[:,15]-xy[:,27])/torso,length(xy[:,16]-xy[:,28])/torso,
         (base-center)/height],axis=1)
-    with path.with_name('features.bin').open('wb') as dest:
+    with (destination or path.with_name('features.bin')).open('wb') as dest:
         dest.write(struct.pack('<4s3I5f',b'ANG1',count,fps,features.shape[1],sw,torso,height,base,offset))
         dest.write(features.astype('<f4').tobytes())
     print(f"Reference: {count} frames, {sw:.1f}px shoulders, {torso:.1f}px torso, {height:.1f}px stance")
 
 
 if __name__=="__main__":
-    export(Path('app/src/main/assets/generated/pose.bin'))
+    export(Path('app/reference/pose.bin'),Path('app/src/main/assets/generated/features.bin'))

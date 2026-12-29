@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import shutil
 import struct
+import tempfile
 import time
 import urllib.request
 import zipfile
@@ -54,6 +55,8 @@ def extract(source, full, output):
             cap.get(cv2.CAP_PROP_FRAME_WIDTH)/cap.get(cv2.CAP_PROP_FRAME_HEIGHT)-w/h) > .01:
         raise ValueError("Expected a 16:9 25fps video. Re-author course boundaries for new media.")
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    if not 18190 <= total <= 18220:
+        raise ValueError("The current markers require the 12:08 master. Re-author timings before using another recording.")
     start = time.monotonic()
     num = valid = 0
     with vision.PoseLandmarker.create_from_options(opts) as detect, output.open("wb") as f:
@@ -92,13 +95,24 @@ if __name__ == "__main__":
         parser.error(f"Missing locally licensed video: {args.source}")
     full = model("full", args.models)
     model("lite", args.models)
-    shutil.copyfile(args.source, OUT/"master.mp4")
-    temp = OUT/"pose.tmp"
-    extract(args.source, full, temp)
-    temp.replace(OUT/"pose.bin")
     from recover import repair
-    repair(args.source, full, OUT/"pose.bin")
     from features import export
-    export(OUT/"pose.bin")
     from posters import posters
-    posters(OUT)
+    reference = ROOT/"app/reference"
+    video = ROOT/"app/src/main/res/raw/master.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    reference.mkdir(parents=True, exist_ok=True)
+    # Publish new files only after the lengthy extraction and checks succeed.
+    # The raw keypoints are useful for regression tests, not runtime playback.
+    with tempfile.TemporaryDirectory(dir=reference) as tmp:
+        folder=Path(tmp)
+        poses=folder/"pose.bin"
+        extract(args.source, full, poses)
+        repair(args.source, full, poses)
+        export(poses)
+        posters(folder, args.source)
+        shutil.copyfile(args.source, folder/"master.mp4")
+        poses.replace(reference/"pose.bin")
+        (folder/"master.mp4").replace(video)
+        for data in folder.iterdir():
+            data.replace(OUT/data.name)

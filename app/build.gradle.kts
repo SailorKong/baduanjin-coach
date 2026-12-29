@@ -16,13 +16,17 @@ android {
         versionName = "1.0.0"
         ndk { abiFilters += "arm64-v8a" }
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     androidResources { noCompress += listOf("mp4", "task", "bin") }
-    packaging.resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/DEPENDENCIES")
+    packaging.resources.excludes +=
+        setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/DEPENDENCIES")
     buildTypes {
         release { isMinifyEnabled = false }
         create("pilot") {
@@ -34,22 +38,30 @@ android {
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
 ksp { arg("room.schemaLocation", file("schemas").path) }
 
 // The public source tree intentionally omits the demonstration recording and generated templates.
 // Keep local unit tests available in a clean checkout. Fail early if packaging a practice build.
-val verifyCourseAssets by tasks.registering {
-    val folder = layout.projectDirectory.dir("src/main/assets/generated")
-    val required = listOf("full.task", "lite.task", "master.mp4", "features.bin", "pose.bin") +
-        (1..8).map { "form$it.jpg" }
-    doLast {
-        val missing = required.filter { folder.file(it).asFile.length() == 0L }
-        check(missing.isEmpty()) {
-            "Missing course files: $missing. Supply your local source video and run python tools/prepare.py (README.md)."
+val verifyCourseAssets by
+    tasks.registering {
+        val folder = layout.projectDirectory.dir("src/main/assets/generated")
+        val video = layout.projectDirectory.file("src/main/res/raw/master.mp4")
+        val required =
+            listOf("full.task", "lite.task", "features.bin") + (1..8).map { "form$it.jpg" }
+        doLast {
+            val missing = required.filter { folder.file(it).asFile.length() == 0L }.toMutableList()
+            if (video.asFile.length() == 0L) missing += "res/raw/master.mp4"
+            check(missing.isEmpty()) {
+                "Missing course files: $missing. Supply your local source video and run python tools/prepare.py (README.md)."
+            }
         }
     }
-}
-tasks.matching { it.name in setOf("packageDebug", "packagePilot", "packageRelease", "packageReleaseBundle") }
+
+tasks
+    .matching {
+        it.name in setOf("packageDebug", "packagePilot", "packageRelease", "packageReleaseBundle")
+    }
     .configureEach { dependsOn(verifyCourseAssets) }
 
 dependencies {
