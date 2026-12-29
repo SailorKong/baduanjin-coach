@@ -100,3 +100,5 @@ if __name__ == "__main__":
     repair(args.source, full, OUT/"pose.bin")
     from features import export
     export(OUT/"pose.bin")
+    from posters import posters
+    posters(OUT)

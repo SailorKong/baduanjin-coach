@@ -186,7 +186,7 @@ class Session(val course: Course, catalog: Catalog, private val template: Refere
                 notes.add("第${Courses.numbers[e.hold.form]}式 · ${e.hold.label}，${d.metric.label}与示范相差 $unit")
             }
         results.mapNotNull{it.rating}.maxByOrNull{abs(it.offset)}?.let {
-            if (abs(it.offset)>500) notes.add("最大节奏偏差  ${if(it.offset>0)"滞后" else "提前"} ${abs(it.offset)/1000f} 秒")
+            if (abs(it.offset)>500) notes.add("最大节奏偏差  ${if(it.offset>0)"滞后" else "提前"} ${(abs(it.offset)/100f).roundToInt()/10f} 秒")
         }
         if (notes.isEmpty()) notes.add(if(results.isEmpty()) "尚未到达首个定式" else "已完成定式与示范接近")
         return Summary(forms, if(expectedMs>0) validMs.toFloat()/expectedMs else 0f,

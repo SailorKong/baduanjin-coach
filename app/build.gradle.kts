@@ -23,11 +23,34 @@ android {
     }
     androidResources { noCompress += listOf("mp4", "task", "bin") }
     packaging.resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/DEPENDENCIES")
-    buildTypes { release { isMinifyEnabled = false } }
+    buildTypes {
+        release { isMinifyEnabled = false }
+        create("pilot") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 ksp { arg("room.schemaLocation", file("schemas").path) }
+
+// The public source tree intentionally omits the demonstration recording and generated templates.
+// Keep local unit tests available in a clean checkout. Fail early if packaging a practice build.
+val verifyCourseAssets by tasks.registering {
+    val folder = layout.projectDirectory.dir("src/main/assets/generated")
+    val required = listOf("full.task", "lite.task", "master.mp4", "features.bin", "pose.bin") +
+        (1..8).map { "form$it.jpg" }
+    doLast {
+        val missing = required.filter { folder.file(it).asFile.length() == 0L }
+        check(missing.isEmpty()) {
+            "Missing course files: $missing. Supply your local source video and run python tools/prepare.py (README.md)."
+        }
+    }
+}
+tasks.matching { it.name in setOf("packageDebug", "packagePilot", "packageRelease", "packageReleaseBundle") }
+    .configureEach { dependsOn(verifyCourseAssets) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))

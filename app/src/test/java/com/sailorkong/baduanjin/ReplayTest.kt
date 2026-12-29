@@ -49,4 +49,33 @@ class ReplayTest {
         assertEquals(0f,score.total,0f)
         assertEquals(0f,score.coverage,0f)
     }
+
+    @Test fun poseDataThroughTrackingAndCalibrationMatchesEveryFormInBothDirections() {
+        val raw=File(assets,"generated/pose.bin")
+        assumeTrue(raw.isFile)
+        val buffer=java.nio.ByteBuffer.wrap(raw.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        fun body(ms:Long):Body {
+            // AAC runs slightly longer than the final picture. Hold the final available frame.
+            val last=(buffer.limit()-20)/(33*16)-1
+            buffer.position(20+(ms/40).toInt().coerceAtMost(last)*33*16)
+            return Body(List(33){ Joint(buffer.float,buffer.float,minOf(buffer.float,buffer.float)) },1280,720)
+        }
+        for (mirror in listOf(false,true)) {
+            val tracker=Tracker()
+            val measurement=Measurement(mirror)
+            val session=Session(Courses.full,catalog,reference)
+            val ground=Ground()
+            val view=ViewMap(1620,1080,false)
+            for (t in 0 until Courses.full.duration step 50L) {
+                val source=body(t)
+                val tracked=tracker.choose(t,listOf(if(mirror) source.mirror() else source),ground,view)
+                val frame=tracked?.let{measurement.update(it,t)}
+                if (t%100==0L) session.accept(t,frame,tracked?.id?:0)
+            }
+            val score=session.finish(Courses.full.duration)
+            println("XY replay mirror="+mirror+" total="+score.total+" matched="+score.matched)
+            assertEquals(62,score.matched)
+            assertTrue(score.total>95f)
+        }
+    }
 }

@@ -28,6 +28,11 @@ object Courses {
         else -> names[currentForm(t)]
     }
 }
+fun String.flip(mirror:Boolean):String {
+    if (!mirror) return this
+    return replace('左','~').replace('右','左').replace('~','右')
+}
+
 fun clock(ms: Long): String {
     val seconds = ms.coerceAtLeast(0) / 1000
     return (seconds / 60).toString().padStart(2, '0') + ":" + (seconds % 60).toString().padStart(2,'0')
