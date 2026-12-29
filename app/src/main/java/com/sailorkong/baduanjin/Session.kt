@@ -3,7 +3,7 @@ package com.sailorkong.baduanjin
 import com.sailorkong.baduanjin.Metric.*
 import kotlin.math.*
 
-data class EventResult(val hold: Hold, val rating: Rating?, val status: String)
+data class EventResult(val hold: Hold, val rating: Rating?, val status: String, val person: Long?)
 
 data class FormScore(
     val form: Int,
@@ -51,7 +51,6 @@ class Session(val course: Course, catalog: Catalog, private val template: Refere
     private var validMs = 0L
     private var lastVisible = false
     private var expectedMs = 0L
-    private var previousPerson = -1L
     private var closed: Summary? = null
     val recent
         get() = results.lastOrNull()
@@ -68,8 +67,6 @@ class Session(val course: Course, catalog: Catalog, private val template: Refere
         count(localMs)
         while (next < schedule.size && schedule[next].end <= time) resolve(schedule[next++])
         if (frame != null) {
-            if (previousPerson != person) observations.clear()
-            previousPerson = person
             observations.addLast(Tick(time, frame, person))
         }
         while (observations.isNotEmpty() && observations.first().time < time - 10000) observations
@@ -87,10 +84,18 @@ class Session(val course: Course, catalog: Catalog, private val template: Refere
     }
 
     private fun resolve(hold: Hold, until: Long = hold.end) {
-        val ticks = observations.filter { it.time in hold.begin until until }
+        // Select the tracked person nearest the target time. A later entrant cannot erase
+        // a captured pose or supply the other half of a different person's movement.
+        val owner =
+            observations
+                .filter { it.time in hold.begin until until }
+                .minByOrNull { abs(hold.time - it.time) }
+                ?.person
+        val history = observations.filter { it.person == owner }
+        val ticks = history.filter { it.time in hold.begin until until }
         val target = template.hold(hold.time)
-        val candidate = findMatch(ticks, hold, target)
-        val match = candidate?.takeIf { movementObserved(hold, it, target) }
+        val candidate = findMatch(ticks, hold, target, history)
+        val match = candidate?.takeIf { movementObserved(hold, it, target, history) }
         val status =
             when {
                 ticks.isEmpty() -> "未检测到人体"
@@ -98,40 +103,77 @@ class Session(val course: Course, catalog: Catalog, private val template: Refere
                 match == null -> "未完成动作"
                 else -> "已匹配"
             }
-        results.add(EventResult(hold, match, status))
+        results.add(EventResult(hold, match, status, owner))
     }
 
-    private fun movementObserved(h: Hold, r: Rating, target: Features): Boolean {
+    private fun movementObserved(
+        h: Hold,
+        r: Rating,
+        target: Features,
+        history: List<Tick>,
+    ): Boolean {
         val t = h.time + r.offset
-        val window = observations.filter { it.time in t - 205..t + 205 }
+        val window = history.filter { it.time in t - 205..t + 205 }
         val actual = Features.median(window.map { it.data })
-        val prior = observations.filter { it.time in t - 6000..t - 220 }
+        val prior = history.filter { it.time in t - 6000..t - 220 }
         fun span(m: Metric): Float {
             val all = (prior + window).map { it.data[m] }.filter { it.isFinite() }.sorted()
             if (all.size < 3) return 0f
             return all[all.lastIndex - all.size / 12] - all[all.size / 12]
         }
+        // Require the right side and a recognizable pose before timing can earn points.
+        // A double arm raise passes through shoulder height without making a bow or a punch.
+        fun sided(left: Metric, right: Metric, minimum: Float): Boolean {
+            val direction = sign(target[left] - target[right])
+            return direction * (actual[left] - actual[right]) >= minimum
+        }
+        // A forward fold can also produce an apparent shoulder angle near 180 degrees.
+        val wristClearance = listOf(actual[LW], actual[RW]).mid()
+        val handsHigh = !wristClearance.isFinite() || wristClearance > 1.9f
         return when (h.form) {
-            1 -> min(actual[LS], actual[RS]) > 85f && max(span(LS), span(RS)) > 18f
-            2 -> max(actual[LS], actual[RS]) > 42f && max(span(LS), span(RS)) > 14f
+            1 -> handsHigh && min(actual[LS], actual[RS]) > 100f && max(span(LS), span(RS)) > 18f
+            2 ->
+                sided(LE, RE, 25f) &&
+                    min(actual[LS], actual[RS]) > 35f &&
+                    max(actual[LS], actual[RS]) < 145f &&
+                    max(span(LS), span(RS)) > 14f
             3 ->
-                (if (target[LS] > target[RS]) actual[LS] else actual[RS]) > 78f &&
+                sided(LS, RS, 40f) &&
+                    max(actual[LS], actual[RS]) > 78f &&
                     max(span(LS), span(RS)) > 20f
-            4 -> actual[NOSE] * target[NOSE] > .012f && span(NOSE) > .05f
-            5 -> actual[TILT] * target[TILT] > 60f && span(TILT) > 6f
+            4 -> {
+                val bentElbow = listOf(actual[LE], actual[RE]).any { it.isFinite() && it < 100f }
+                val armsUp = listOf(actual[LS], actual[RS]).any { it.isFinite() && it > 85f }
+                !bentElbow &&
+                    !armsUp &&
+                    abs(actual[TILT]) < 19f &&
+                    actual[NOSE] * sign(target[NOSE]) > max(.08f, abs(target[NOSE]) * .28f) &&
+                    span(NOSE) > .05f
+            }
+            5 ->
+                actual[TILT] * sign(target[TILT]) > max(9f, abs(target[TILT]) * .25f) &&
+                    abs(actual[TILT]) < 100f &&
+                    span(TILT) > 6f
             6 ->
                 if (h.label == "上举")
-                    min(actual[LS], actual[RS]) > 80f &&
+                    handsHigh &&
+                        min(actual[LS], actual[RS]) > 80f &&
                         (max(span(LS), span(RS)) > 10f ||
                             (max(span(LW), span(RW)) > .4f && actual[LW] > 2f))
                 else listOf(actual[LW], actual[RW]).mid() < 1.18f && max(span(LW), span(RW)) > .28f
-            7 -> maxOf(span(LE), span(RE), span(LS), span(RS)) > 9f
+            7 ->
+                sided(LE, RE, 20f) &&
+                    max(actual[LS], actual[RS]) < 70f &&
+                    maxOf(span(LE), span(RE), span(LS), span(RS)) > 9f
             8 -> {
+                // Raising the arms moves the shoulder midpoint even with both heels planted.
+                if (!(max(actual[LS], actual[RS]) < 55f)) return false
                 val base = prior.filter { it.time in t - 3500..t - 800 }.map { it.data[RISE] }
                 if (h.label == "提踵") actual[RISE] > .012f && actual[RISE] - base.mid() > .009f
                 else
                     results.lastOrNull()?.let { prev ->
-                        prev.hold.form == 8 &&
+                        prev.person == history.firstOrNull()?.person &&
+                            prev.hold.form == 8 &&
                             prev.hold.cycle == h.cycle &&
                             prev.rating != null &&
                             prior.any { it.time > t - 3400 && it.data[RISE] - actual[RISE] > .011f }
@@ -142,8 +184,8 @@ class Session(val course: Course, catalog: Catalog, private val template: Refere
     }
 
     // Fixed endpoints and a 100 ms band keep a short local DTW path from erasing the timing error.
-    private fun pathCost(h: Hold, end: Long): Float {
-        val past = observations.filter { it.time in end - 900..end }
+    private fun pathCost(h: Hold, end: Long, history: List<Tick>): Float {
+        val past = history.filter { it.time in end - 900..end }
         if (past.size < 5) return .035f
         val length = 8
         val d = Array(length + 1) { FloatArray(length + 1) { Float.POSITIVE_INFINITY } }
@@ -170,7 +212,12 @@ class Session(val course: Course, catalog: Catalog, private val template: Refere
         return d[length][length] / length
     }
 
-    private fun findMatch(ticks: List<Tick>, hold: Hold, target: Features): Rating? {
+    private fun findMatch(
+        ticks: List<Tick>,
+        hold: Hold,
+        target: Features,
+        history: List<Tick>,
+    ): Rating? {
         if (ticks.size < 3) return null
         var cost = Double.POSITIVE_INFINITY
         var choice: Rating? = null
@@ -193,7 +240,7 @@ class Session(val course: Course, catalog: Catalog, private val template: Refere
                 distance +
                     (100 - result.shape) * .01 +
                     abs(offset) * .000006 +
-                    .85 * pathCost(hold, tick.time)
+                    .85 * pathCost(hold, tick.time, history)
             if (value < cost) {
                 cost = value
                 choice = result

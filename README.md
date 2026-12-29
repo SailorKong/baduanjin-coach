@@ -31,6 +31,8 @@
 
 没有本地素材时，依赖真实示范数据的回放测试将标为跳过。几何、时间轴、评分、跟踪与记录结构测试可以独立运行。
 
+若工作区的文件同步服务产生重复的中间文件，可在本机 `local.properties` 新增 `baduanjin.isolateBuild=true`，将 Android 模块构建目录改为 `.work/android-build.nosync/`。以下输出路径仍以默认的 `app/build/` 为例。
+
 ### 准备本地课程
 
 将有使用权且与当前时间轴对应的完整版放到 `martial/baduanjin_standard.mp4`。参考构建使用 Python 3.12、16:9、25 fps、约 728 秒的原片。
@@ -48,6 +50,16 @@ python tools/prepare.py
 更换不同拍法或时长的课程时，要重新核对 [区间和定式时间](docs/scoring.md)、直立标定段、缩略图时间和第六式的复检规则。相同时长不代表相同动作顺序。
 
 测试版输出到 `app/build/outputs/apk/pilot/app-pilot.apk`。`pilot` 采用非调试运行配置，使用构建机的 Android 调试密钥签名，供本地侧载验证。更换签名后不能直接覆盖安装。
+
+### 模拟器连续练习检查
+
+在可丢弃的 Android ARM64 模拟器中安装带素材的 APK，首次授权摄像头，回到应用首页。使用装有 adb 的主机运行如下命令，将序列号替换为对应模拟器。
+
+```sh
+python tools/soak.py --serial emulator-5554 --opens 20 --rounds 11
+```
+
+[测试脚本](tools/soak.py) 通过实际 UI 反复进入和退出准备页，然后完成第八式单遍、再练和历史检查。脚本会写入真实的练习记录并触发最近十条淘汰规则，仅支持测试用模拟器。它会检查进程是否重启、镜头是否释放，并打印内存采样。需要系统镜像能够提供 `dumpsys media.camera` 的活动客户端列表。
 
 ## 代码导航
 

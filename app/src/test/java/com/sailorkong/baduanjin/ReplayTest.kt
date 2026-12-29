@@ -28,6 +28,85 @@ class ReplayTest {
     }
 
     @Test
+    fun overheadPressesAreNotBowsOneHandLiftsPunchesOrHeelRaises() {
+        val rejected = listOf(2, 3, 7, 8)
+        val matches =
+            rejected.associateWith { form ->
+                (0L..14000L step 2000L).sumOf { phase ->
+                    val c = Courses.repeated(form)
+                    run(c) { t -> reference.at(42000L + (t - c.start + phase) % 88000L) }.matched
+                }
+            }
+        println("Wrong-form matches from 8 press loops: $matches")
+        assertTrue(matches.toString(), matches.values.all { it == 0 })
+    }
+
+    @Test
+    fun reversingSidesWithoutMirrorModeDoesNotEarnTheSameScore() {
+        for (form in listOf(2, 3, 7)) {
+            val course = Courses.repeated(form)
+            val result =
+                run(course) { t ->
+                    val f = reference.at(t).values
+                    Features(
+                        FloatArray(f.size) { i ->
+                            when (i) {
+                                in 0..9,
+                                13,
+                                14 -> f[if (i < 10) i xor 1 else 27 - i]
+                                in 10..12 -> -f[i]
+                                else -> f[i]
+                            }
+                        }
+                    )
+                }
+            assertTrue("Wrong side credited for form $form: ${result.total}", result.total < 25f)
+        }
+    }
+
+    @Test
+    fun lookingTowardABowIsNotTheFourthFormAndSmallSwaysAreNotSideBends() {
+        val turns = Courses.repeated(4)
+        val sways = Courses.repeated(5)
+        fun wrong(target: Course): List<Float> =
+            (0L..12000L step 3000L).map { phase ->
+                run(target) { t -> reference.at(135000L + (t - target.start + phase) % 90000L) }
+                    .total
+            }
+        val bowScores = wrong(turns) + wrong(sways)
+        println("Bow as head turns or lateral bends: $bowScores")
+        assertTrue(bowScores.toString(), bowScores.average() < 15f)
+    }
+
+    @Test
+    fun switchingPeopleDuringTheGracePeriodDoesNotEraseACapturedHold() {
+        val c = Courses.single(1)
+        val session = Session(c, catalog, reference)
+        for (ms in 0L until c.duration step 100L) {
+            when {
+                ms < 11500L -> session.accept(ms, reference.at(c.sourceMs(ms)), 1L)
+                ms < 12200L -> session.accept(ms, null)
+                else -> session.accept(ms, reference.at(42000L), 2L)
+            }
+        }
+        assertEquals(1, session.finish(c.duration).matched)
+    }
+
+    @Test
+    fun twoStationaryPeopleCannotCombineToProduceOneArmRaise() {
+        val c = Courses.single(1)
+        val session = Session(c, catalog, reference)
+        for (ms in 0L until c.duration step 100L) {
+            when {
+                ms < 9500L -> session.accept(ms, reference.at(42000L), 1L)
+                ms < 10200L -> session.accept(ms, null)
+                else -> session.accept(ms, reference.at(53100L), 2L)
+            }
+        }
+        assertEquals(0, session.finish(c.duration).matched)
+    }
+
+    @Test
     fun replayAllSeventeenPrograms() {
         for (c in Courses.all) {
             val r = run(c)

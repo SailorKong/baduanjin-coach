@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+}
+
+// Opt in on a synchronized workspace where duplicate generated files can break D8.
+val localSettings = Properties()
+rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { localSettings.load(it) }
+if (localSettings.getProperty("baduanjin.isolateBuild").toBoolean()) {
+    layout.buildDirectory.set(rootProject.layout.projectDirectory.dir(".work/android-build.nosync"))
 }
 
 android {

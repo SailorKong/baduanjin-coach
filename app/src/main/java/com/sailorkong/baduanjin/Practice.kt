@@ -31,7 +31,8 @@ import kotlinx.coroutines.delay
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun localPlayer(context: Context): ExoPlayer {
-    val loadControl = DefaultLoadControl.Builder().setBufferDurationsMs(3000, 10000, 500, 1000).build()
+    val loadControl =
+        DefaultLoadControl.Builder().setBufferDurationsMs(3000, 10000, 500, 1000).build()
     return ExoPlayer.Builder(context).setLoadControl(loadControl).build()
 }
 
