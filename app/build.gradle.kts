@@ -21,8 +21,8 @@ android {
         applicationId = "com.sailorkong.baduanjin"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures {
@@ -85,7 +85,7 @@ dependencies {
     val camera = "1.4.2"
     implementation("androidx.camera:camera-camera2:$camera")
     implementation("androidx.camera:camera-lifecycle:$camera")
-    implementation("androidx.camera:camera-view:$camera")
+    implementation("androidx.camera:camera-core:$camera")
     implementation("androidx.media3:media3-exoplayer:1.6.1")
     implementation("androidx.media3:media3-ui:1.6.1")
     implementation("com.google.mediapipe:tasks-vision:0.10.26")

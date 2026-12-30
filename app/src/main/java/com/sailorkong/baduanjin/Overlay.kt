@@ -44,7 +44,6 @@ private fun color(score: Float?) =
 @Composable
 fun Skeleton(
     t: Tracked?,
-    view: ViewMap,
     ref: Features?,
     user: Features?,
     mirror: Boolean,
@@ -54,7 +53,7 @@ fun Skeleton(
     val body = t.body
     Canvas(Modifier.fillMaxSize()) {
         fun map(v: P): Offset {
-            val p = view.display(body, v)
+            val p = t.view.display(v)
             return Offset(p.x * size.width, p.y * size.height)
         }
         fun point(j: Int): Offset? {

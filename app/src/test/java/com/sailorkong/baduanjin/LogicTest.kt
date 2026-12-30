@@ -13,14 +13,11 @@ class LogicTest {
         assertEquals(primary, front.copy(front = false).zone)
         assertEquals(secondary, front.copy(mirrored = true).zone)
         assertFalse(front.mirrored)
-        val source = Body(emptyList(), 1280, 720)
         val foot = P(.32f, .81f)
-        val v = ViewMap(1620, 1080, false)
-        assertEquals(
-            1f - v.display(source, foot).x,
-            v.copy(front = true).display(source, foot).x,
-            .00001f,
-        )
+        val normal = ViewMap.fill(1620, 1080, false, 1280, 720)
+        val reflected = ViewMap.fill(1620, 1080, true, 1280, 720)
+        assertEquals(1f - normal.display(foot).x, reflected.display(foot).x, .00001f)
+        assertEquals(normal.display(foot).y, reflected.display(foot).y, .00001f)
     }
 
     @Test

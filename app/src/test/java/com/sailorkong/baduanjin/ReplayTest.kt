@@ -199,7 +199,7 @@ class ReplayTest {
             val measurement = Measurement(mirror)
             val session = Session(Courses.full, catalog, reference)
             val ground = Ground()
-            val view = ViewMap(1620, 1080, false)
+            val view = ViewMap.fill(1620, 1080, false, 1280, 720)
             for (t in 0 until Courses.full.duration step 50L) {
                 val source = body(t)
                 val tracked =

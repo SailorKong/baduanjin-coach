@@ -2,17 +2,38 @@ package com.sailorkong.baduanjin
 
 import kotlin.math.*
 
-// Match PreviewView.FILL_CENTER. Front camera reflection affects display only.
-data class ViewMap(val w: Int, val h: Int, val front: Boolean) {
-    fun display(body: Body, point: P): P {
-        val k = max(w.toFloat() / body.width, h.toFloat() / body.height)
-        val x = .5f + (point.x - .5f) * k * body.width / w
-        val y = .5f + (point.y - .5f) * k * body.height / h
-        return P(if (front) 1 - x else x, y)
+// The image and all its landmarks share this transform from the upright buffer to
+// normalized screen coordinates. A negative horizontal span mirrors the preview once.
+class ViewMap private constructor(val origin: P, val span: P) {
+    fun display(point: P) = P(origin.x + span.x * point.x, origin.y + span.y * point.y)
+
+    companion object {
+        fun fill(
+            viewWidth: Int,
+            viewHeight: Int,
+            front: Boolean,
+            width: Int,
+            height: Int,
+            left: Int = 0,
+            top: Int = 0,
+            right: Int = width,
+            bottom: Int = height,
+        ): ViewMap {
+            require(viewWidth > 0 && viewHeight > 0)
+            require(left in 0 until right && right <= width && top in 0 until bottom && bottom <= height)
+            val scale = max(viewWidth.toFloat() / (right - left), viewHeight.toFloat() / (bottom - top))
+            val dx = (if (front) -scale else scale) / viewWidth
+            val dy = scale / viewHeight
+            return ViewMap(
+                P(.5f - (left + right) * .5f * dx, .5f - (top + bottom) * .5f * dy),
+                P(width * dx, height * dy),
+            )
+        }
     }
 }
 
-data class Tracked(val body: Body, val id: Long)
+// Draw the observation on its own frame. Only the scoring path uses temporal smoothing.
+data class Tracked(val body: Body, val id: Long, val smoothed: Body, val view: ViewMap)
 
 class Tracker {
     private data class Option(val body: Body, val ground: P, val priority: Float)
@@ -27,7 +48,7 @@ class Tracker {
         val options =
             candidates.mapNotNull { body ->
                 val raw = body.anchor() ?: return@mapNotNull null
-                val feet = view.display(body, raw)
+                val feet = view.display(raw)
                 val close = old != null && (old - feet).length() < .16f
                 if (!area.contains(feet, if (close) .025f else 0f)) return@mapNotNull null
                 val joints = body.points.filter { it.visible }
@@ -71,7 +92,7 @@ class Tracker {
         seen = ms
         previous = smoothed
         last = old?.let { it * .35f + chosen.ground * .65f } ?: chosen.ground
-        return Tracked(smoothed, id)
+        return Tracked(b, id, smoothed, view)
     }
 }
 
@@ -90,7 +111,7 @@ class Measurement(private val mirror: Boolean) {
             neutral.clear()
             baseline = null
         }
-        val body = if (mirror) tracked.body.mirror() else tracked.body
+        val body = if (mirror) tracked.smoothed.mirror() else tracked.smoothed
         if (first.size < 14 && body.pelvis.y > body.shoulder.y) {
             Scale.from(body)?.let { value ->
                 first += value

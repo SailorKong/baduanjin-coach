@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -56,7 +55,6 @@ fun Practice(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val (permission, ask) = rememberCameraPermission()
     LaunchedEffect(Unit) { if (!permission) ask() }
-    var view by remember { mutableStateOf(ViewMap(1, 1, settings.front)) }
     val tracker = remember { Tracker() }
     val measurement = remember { Measurement(settings.mirrored) }
     val session = remember { Session(course, templates.catalog, templates.reference) }
@@ -218,19 +216,14 @@ fun Practice(
         }
     }
 
-    Box(
-        Modifier.fillMaxSize().background(Color(0xFF162922)).onSizeChanged {
-            view = ViewMap(it.width, it.height, settings.front)
-        }
-    ) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF162922))) {
         if (permission && stage != Stage.DONE) {
             LiveCamera(
                 settings.front,
                 settings.lite,
-                true,
                 Modifier.fillMaxSize(),
                 { cameraError = it },
-            ) { frame ->
+            ) { frame, view ->
                 val now = SystemClock.elapsedRealtime()
                 lastFrame = now
                 model = frame.model
@@ -255,7 +248,7 @@ fun Practice(
                 }
             }
             if (preparing) Floor(settings.zone, locked != null)
-            Skeleton(locked, view, if (preparing) null else ref, user, settings.mirrored, metrics)
+            Skeleton(locked, if (preparing) null else ref, user, settings.mirrored, metrics)
             if (preparing) {
                 Row(
                     Modifier.align(Alignment.TopStart).padding(24.dp),

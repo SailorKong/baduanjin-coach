@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
@@ -154,25 +153,17 @@ fun Setup(initial: Settings, back: () -> Unit, save: (Settings) -> Unit) {
                             .background(Dark)
                     ) {
                         if (permission) {
-                            var bodies by
-                                remember(value.front) { mutableStateOf(emptyList<Body>()) }
-                            var view by remember { mutableStateOf(ViewMap(1, 1, false)) }
+                            var anchors by remember(value.front, value.lite) {
+                                mutableStateOf(emptyList<P>())
+                            }
                             LiveCamera(
                                 value.front,
                                 value.lite,
-                                true,
-                                Modifier.fillMaxSize().onSizeChanged {
-                                    view = ViewMap(it.width, it.height, value.front)
-                                },
+                                Modifier.fillMaxSize(),
                                 { error = it },
-                            ) { frame ->
-                                bodies = frame.bodies
-                                error = ""
+                            ) { frame, view ->
+                                anchors = frame.bodies.mapNotNull { it.anchor()?.let(view::display) }
                             }
-                            val anchors =
-                                bodies.mapNotNull { body ->
-                                    body.anchor()?.let { view.display(body, it) }
-                                }
                             Floor(value.zone, anchors.any { value.zone.contains(it) }) {
                                 value = value.withGround(it)
                             }
