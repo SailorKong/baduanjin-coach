@@ -50,7 +50,7 @@ fun Skeleton(
     metrics: List<Metric>,
 ) {
     if (t == null) return
-    val body = t.body
+    val body = t.displayBody
     Canvas(Modifier.fillMaxSize()) {
         fun map(v: P): Offset {
             val p = t.view.display(v)

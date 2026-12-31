@@ -32,15 +32,16 @@ class ViewMap private constructor(val origin: P, val span: P) {
     }
 }
 
-// Draw the observation on its own frame. Only the scoring path uses temporal smoothing.
-data class Tracked(val body: Body, val id: Long, val smoothed: Body, val view: ViewMap)
+// Both filters consume the selected observation independently.
+data class Tracked(val displayBody: Body, val id: Long, val scoringBody: Body, val view: ViewMap)
 
 class Tracker {
     private data class Option(val body: Body, val ground: P, val priority: Float)
 
     private var last: P? = null
     private var seen = -1000L
-    private var previous: Body? = null
+    private var previousForScoring: Body? = null
+    private val overlay = OverlayFilter()
     private var id = 0L
 
     fun choose(ms: Long, candidates: List<Body>, area: Ground, view: ViewMap): Tracked? {
@@ -65,12 +66,16 @@ class Tracker {
                 options
                     .filter { (it.ground - old).length() < .18f }
                     .maxByOrNull { it.priority * .18f - (it.ground - old).length() }
-        if (chosen == null) return null
+        if (chosen == null) {
+            overlay.reset()
+            return null
+        }
         if (old == null) {
             id++
-            previous = null
+            previousForScoring = null
+            overlay.reset()
         }
-        val prior = previous
+        val prior = previousForScoring
         val b = chosen.body
         val alpha = if (ms - seen > 200) 1f else .58f
         val smoothed =
@@ -89,10 +94,11 @@ class Tracker {
                                 )
                         }
                 )
+        val shown = overlay.update(b, ms - seen)
         seen = ms
-        previous = smoothed
+        previousForScoring = smoothed
         last = old?.let { it * .35f + chosen.ground * .65f } ?: chosen.ground
-        return Tracked(b, id, smoothed, view)
+        return Tracked(shown, id, smoothed, view)
     }
 }
 
@@ -111,7 +117,7 @@ class Measurement(private val mirror: Boolean) {
             neutral.clear()
             baseline = null
         }
-        val body = if (mirror) tracked.smoothed.mirror() else tracked.smoothed
+        val body = if (mirror) tracked.scoringBody.mirror() else tracked.scoringBody
         if (first.size < 14 && body.pelvis.y > body.shoulder.y) {
             Scale.from(body)?.let { value ->
                 first += value
